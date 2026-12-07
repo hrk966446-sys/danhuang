@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拾光小锁 · 像素贪吃蛇</title>
+<style>
+  :root {
+    --bg: #f6e3ea;
+    --panel: #fff5f8;
+    --line: #d97fa0;
+    --text: #5a2f3d;
+    --muted: #a87a8c;
+    --accent: #e06090;
+    --titlebar: #d9578c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    background-image:
+      linear-gradient(rgba(217, 127, 160, 0.10) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(217, 127, 160, 0.10) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: var(--text);
+    font-family: "Fusion Pixel 12px Monospaced Simplified Chinese", "Courier New", ui-monospace, monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+  h1 { font-size: 22px; letter-spacing: 3px; margin-bottom: 18px; color: var(--text); }
+  h1 span { color: var(--accent); }
+
+  /* ===== 菜单 ===== */
+  #menu-view { display: none; width: 100%; max-width: 680px; }
+  #app-title { display: none; }
+  .level-list { display: flex; flex-direction: column; gap: 14px; }
+  .level-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--panel);
+    border: 3px solid var(--line);
+    box-shadow: 0 4px 0 rgba(184, 69, 111, 0.35);
+    border-radius: 0;
+    padding: 14px 16px;
+    cursor: pointer;
+  }
+  .level-card:hover:not(.locked) { border-color: var(--accent); background: #fff; }
+  .level-card.locked { opacity: 0.45; cursor: not-allowed; }
+  .level-card .info .name { font-size: 16px; font-weight: 700; letter-spacing: 2px; }
+  .level-card .info .desc { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .level-card .badge { font-size: 12px; color: var(--muted); white-space: nowrap; letter-spacing: 1px; }
+  .level-card .badge.open { color: var(--accent); }
+  .star-total { font-size: 14px; letter-spacing: 1px; margin: 0 2px 12px; color: var(--text); }
+  .star-total b { color: var(--accent); }
+  .level-card .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .stars { font-size: 15px; letter-spacing: 2px; color: #e8a13a; }
+  .stars .off { color: #c9cadd; }
+
+  /* ===== 游戏视图 ===== */
+  #game-view { display: none; width: 100%; max-width: 680px; }
+  #game-view.active { display: block; }
+  .hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .hud .level-name { font-size: 15px; font-weight: 700; letter-spacing: 2px; }
+  .hud .lives { color: var(--accent); font-size: 15px; letter-spacing: 2px; }
+  .hud .level-name { order: 1; }
+  .hud .lives { order: 2; }
+  .hud .hud-actions { order: 3; margin-left: auto; }
+  /* 收集目标：每个物品单列一行，始终独占一整行，数字变化也不挤动上方 HUD */
+  .hud .targets { order: 4; flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; font-size: 13px; }
+  .target { display: flex; align-items: center; gap: 5px; }
+  .target .dot { width: 16px; height: 16px; border-radius: 3px; display: inline-block; image-rendering: pixelated; }
+  .target.done { color: var(--accent); }
+  .hud-actions { display: flex; gap: 8px; }
+  .hud-actions button {
+    font-family: inherit; font-size: 12px; padding: 6px 10px; letter-spacing: 1px;
+    background: var(--panel); color: var(--text); border: 3px solid var(--line);
+    border-bottom-width: 5px; border-radius: 0; cursor: pointer;
+  }
+  .hud-actions button:active { border-bottom-width: 3px; transform: translateY(2px); }
+
+  /* Y2K 像素窗口标题栏 */
+  .win-titlebar {
+    width: 640px; margin: 0 auto;
+    background: var(--titlebar); color: #fff;
+    border: 3px solid var(--titlebar); border-bottom: none;
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; letter-spacing: 2px; font-size: 13px; font-weight: 700;
+  }
+  .win-titlebar .win-ico { font-size: 14px; }
+  .win-titlebar .win-title { flex: 1; }
+  .win-titlebar .win-btns { display: flex; gap: 6px; }
+  .music-btn {
+    background: transparent; border: 0; padding: 0 2px; cursor: pointer;
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    image-rendering: pixelated;
+  }
+  .music-btn svg { width: 17px; height: 17px; }
+  .music-btn[aria-pressed="false"] { opacity: 0.5; }
+  .music-btn:active { transform: translateY(1px); }
+  .win-titlebar .win-btns i {
+    width: 15px; height: 15px; background: #f7c6d9; border: 2px solid #fff;
+    display: inline-block;
+  }
+  .win-titlebar .win-btns i:nth-child(2) { background: #e88fb2; }
+  .win-titlebar .win-btns i:nth-child(3) { background: #c94f7c; }
+  .win-titlebar.menu-bar { width: 100%; }
+  .level-list { margin-top: 14px; }
+
+  /* ===== 登录页 ===== */
+  #login-view { width: 100%; max-width: 680px; }
+  .login-window { background: var(--panel); border: 3px solid var(--titlebar); box-shadow: 0 6px 0 rgba(184, 69, 111, 0.35); }
+  .login-body { padding: 60px 24px 52px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .login-logo {
+    font-size: 32px; font-weight: 700; letter-spacing: 6px; color: var(--text);
+    text-shadow: 3px 3px 0 var(--line);
+  }
+  .login-sub { font-size: 12px; color: var(--muted); letter-spacing: 2px; }
+  #login-btn { margin-top: 12px; }
+
+  .stage { position: relative; width: 640px; margin: 0 auto; border: 3px solid var(--titlebar); border-radius: 0; background: #fff0f5; line-height: 0; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: rgba(255, 245, 248, 0.93); line-height: 1.5; text-align: center; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay .title { font-size: 20px; font-weight: 700; letter-spacing: 2px; }
+  .overlay .tip { font-size: 13px; color: var(--muted); }
+  .overlay .row { display: flex; gap: 12px; }
+  button.primary {
+    font-family: inherit; font-size: 14px; padding: 10px 22px; color: #fff;
+    background: var(--accent); border: 3px solid #b8456f; border-bottom-width: 6px;
+    border-radius: 0; cursor: pointer; letter-spacing: 2px; font-weight: 700;
+  }
+  button.primary:active { border-bottom-width: 3px; transform: translateY(2px); }
+  button.ghost {
+    font-family: inherit; font-size: 14px; padding: 10px 22px; color: var(--text);
+    background: var(--panel); border: 3px solid var(--line); border-bottom-width: 6px;
+    border-radius: 0; cursor: pointer; letter-spacing: 2px; font-weight: 700;
+  }
+  button.ghost:active { border-bottom-width: 3px; transform: translateY(2px); }
+  footer { margin-top: 16px; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.8; }
+
+  kbd {
+    display: inline-block; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 3px; background: var(--panel); font-family: inherit;
+  }
+
+  /* ===== 像素风（参照黑白点阵素材） ===== */
+  .level-card, .stage, .hud-actions button, button.primary, button.ghost { border-radius: 0; }
+  .target .dot { border-radius: 0; }
+
+  /* 点阵数字/符号 */
+  .px-text { display: inline-flex; gap: 3px; align-items: center; }
+  .px-char { display: grid; grid-template-columns: repeat(3, 3px); grid-template-rows: repeat(5, 3px); }
+  .px-char i { width: 3px; height: 3px; display: block; }
+  .px-text.small { gap: 2px; }
+  .px-text.small .px-char { grid-template-columns: repeat(3, 2px); grid-template-rows: repeat(5, 2px); }
+  .px-text.small .px-char i { width: 2px; height: 2px; }
+  .px-char i.on { background: currentColor; }
+  .px-label { font-size: 13px; letter-spacing: 1px; margin-right: 8px; color: var(--muted); }
+  .px-heart { width: 20px; height: 17px; image-rendering: pixelated; margin-right: 4px; }
+
+  /* 十字方向键 */
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 56px);
+    grid-template-rows: repeat(2, 56px);
+    gap: 10px; justify-content: center;
+    margin-top: 16px;
+  }
+  .dpad button {
+    font-family: inherit; cursor: pointer;
+    background: var(--panel);
+    border: 3px solid var(--line);
+    border-bottom-width: 6px;
+    border-radius: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text);
+    image-rendering: pixelated;
+  }
+  .dpad button:active { border-bottom-width: 3px; transform: translateY(2px); }
+  .dpad button svg { width: 26px; height: 26px; }
+  .dpad .up    { grid-column: 2; grid-row: 1; }
+  .dpad .left  { grid-column: 1; grid-row: 2; }
+  .dpad .down  { grid-column: 2; grid-row: 2; }
+  .dpad .right { grid-column: 3; grid-row: 2; }
+  /* 窄屏适配：标题栏与棋盘按容器宽度等比缩放，避免手机上横向溢出 */
+  @media (max-width: 700px) {
+    body { padding: 14px 10px 20px; }
+    .win-titlebar { width: 100%; }
+    .stage { width: 100%; }
+    #game { width: 100%; height: auto; }
+    .dpad { grid-template-columns: repeat(3, 68px); grid-template-rows: repeat(2, 68px); gap: 14px; margin-top: 20px; }
+    .dpad button svg { width: 32px; height: 32px; }
+  }
+</style>
+</head>
+<body>
+
+<h1 id="app-title">拾光小锁</h1>
+
+<!-- ===== 登录视图 ===== -->
+<section id="login-view">
+  <div class="login-window">
+    <div class="win-titlebar">
+      <span class="win-ico">🔒</span>
+      <span class="win-title">login.exe</span>
+      <button class="music-btn" type="button" aria-label="音乐开关" aria-pressed="true"></button><span class="win-btns"><i></i><i></i><i></i></span>
+    </div>
+    <div class="login-body">
+      <div class="login-logo">拾光小锁</div>
+      <div class="login-sub">SHIGUANG SUO · PIXEL SNAKE</div>
+      <button class="primary" id="login-btn">START</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 菜单视图 ===== -->
+<section id="menu-view">
+  <div class="win-titlebar menu-bar">
+    <span class="win-ico">🗂</span>
+    <span class="win-title">level select</span>
+    <button class="music-btn" type="button" aria-label="音乐开关" aria-pressed="true"></button><span class="win-btns"><i></i><i></i><i></i></span>
+  </div>
+  <div class="star-total" id="star-total"></div>
+  <div class="level-list" id="level-list"></div>
+</section>
+
+<!-- ===== 游戏视图 ===== -->
+<section id="game-view">
+  <div class="hud">
+    <div class="level-name" id="level-name"></div>
+    <div class="lives" id="lives"></div>
+    <div class="targets" id="targets"></div>
+    <div class="hud-actions">
+      <button id="pause-btn" style="display:none">暂停</button>
+      <button id="menu-btn">菜单</button>
+    </div>
+  </div>
+  <div class="win-titlebar">
+    <span class="win-ico">💬</span>
+    <span class="win-title">snake.exe</span>
+    <button class="music-btn" type="button" aria-label="音乐开关" aria-pressed="true"></button><span class="win-btns"><i></i><i></i><i></i></span>
+  </div>
+  <div class="stage">
+    <canvas id="game" width="640" height="640"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="title" id="overlay-title"></div>
+      <div class="tip" id="overlay-tip"></div>
+      <div class="row" id="overlay-buttons"></div>
+    </div>
+  </div>
+  <div class="dpad" id="dpad">
+    <button class="up"    data-dir="up"    aria-label="向上"></button>
+    <button class="left"  data-dir="left"  aria-label="向左"></button>
+    <button class="down"  data-dir="down"  aria-label="向下"></button>
+    <button class="right" data-dir="right" aria-label="向右"></button>
+  </div>
+  <footer>方向键 / WASD 或点击下方像素按键移动 · 集齐目标解锁下一关 · 撞墙、撞自身、撞障碍损失生命</footer>
+</section>
+
+<!-- 占位角色素材（后续可替换为正式美术资源） -->
+<!-- 五关蛇头人物：每关 front / right / left / back 四方向 -->
+<img id="h0-front"  src="assets/hero/h0_front.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h0-right"  src="assets/hero/h0_right.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h0-left"   src="assets/hero/h0_left.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h0-back"   src="assets/hero/h0_back.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h1-front"  src="assets/hero/h1_front.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h1-right"  src="assets/hero/h1_right.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h1-left"   src="assets/hero/h1_left.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h1-back"   src="assets/hero/h1_back.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h2-front"  src="assets/hero/h2_front.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h2-right"  src="assets/hero/h2_right.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h2-left"   src="assets/hero/h2_left.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h2-back"   src="assets/hero/h2_back.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h3-front"  src="assets/hero/h3_front.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h3-right"  src="assets/hero/h3_right.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h3-left"   src="assets/hero/h3_left.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h3-back"   src="assets/hero/h3_back.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h4-front"  src="assets/hero/h4_front.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h4-right"  src="assets/hero/h4_right.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h4-left"   src="assets/hero/h4_left.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h4-back"   src="assets/hero/h4_back.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h5-front"  src="assets/hero/h5_front.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h5-right"  src="assets/hero/h5_right.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h5-left"   src="assets/hero/h5_left.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="h5-back"   src="assets/hero/h5_back.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<!-- 关卡背景图（显式引用以便打包） -->
+<img id="bg-wood"    src="assets/bg_wood.jpg"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bg-pool"    src="assets/bg_pool.jpg"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bg-checker" src="assets/bg_checker.jpg" alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bg-grass"   src="assets/bg_grass.jpg"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bg-pink"    src="assets/bg_pink.jpg"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bg-stripe"  src="assets/bg_stripe.jpg"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<!-- 收集目标素材（显式引用以便打包） -->
+<img id="it-book"    src="assets/items/book.png"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-milk"    src="assets/items/milk.png"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-poolball" src="assets/items/poolball.png" alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-coin"    src="assets/items/coin.png"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-flyer"   src="assets/items/flyer.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-phone"   src="assets/items/phone.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-headset" src="assets/items/headset.png" alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-pillow"  src="assets/items/pillow.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-buddy"   src="assets/items/buddy.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-grenade" src="assets/items/grenade.png" alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-gun"     src="assets/items/gun.png"     alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-soda"    src="assets/items/soda.png"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-cake"    src="assets/items/cake.png"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-berry"   src="assets/items/berry.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-candle"  src="assets/items/candle.png"  alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="it-gift"    src="assets/items/gift.png"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<!-- 障碍 / 移动障碍素材（显式引用以便打包） -->
+<img id="bl-desktop" src="assets/block/desktop.png" alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bl-bed"     src="assets/block/bed.png"     alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bl-cat"     src="assets/block/cat.png"     alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bl-car"     src="assets/block/car.png"     alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bl-rock"     src="assets/block/rock.png"    alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<img id="bl-shelf"    src="assets/block/shelf.png"   alt="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+<!-- 音频素材（显式引用以便打包；音频元素本身隐藏） -->
+<audio id="au-bgm-normal" src="assets/audio/bgm_normal.mp3" preload="none" loop style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"></audio>
+<audio id="au-bgm-secret" src="assets/audio/bgm_secret.mp3" preload="none" loop style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"></audio>
+<audio id="au-sfx-eat" src="assets/audio/sfx_eat.mp3" preload="none" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"></audio>
+<audio id="au-sfx-hit" src="assets/audio/sfx_hit.mp3" preload="none" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"></audio>
+
+<script>
+(function () {
+  'use strict';
+
+  // ===== 基础常量 =====
+  var GRID = 20, CELL = 32;
+  var HEAD = 64, HEAD_OFF = (HEAD - CELL) / 2; // 蛇头 64×64 居中于 32 格
+  var BODY_ITEM = Math.round(64 * 0.6); // 蛇身收集素材 64 缩 0.6 倍
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  var DIRS = {
+    up:    { x: 0,  y: -1 }, down:  { x: 0,  y: 1 },
+    left:  { x: -1, y: 0 },   right: { x: 1,  y: 0 }
+  };
+  var HERO_DIR = { up: 'back', down: 'front', left: 'left', right: 'right' };
+  function heroImg(dirKey) {
+    var d = HERO_DIR[dirKey];
+    return document.getElementById('h' + levelIdx + '-' + d);
+  }
+
+  // ===== 收集物：16 种像素素材（透明 PNG） =====
+  var ITEMS = {
+    book:    { color: '#f28fb0', img: 'assets/items/book.png' },
+    milk:    { color: '#f7c9d4', img: 'assets/items/milk.png' },
+    poolball:{ color: '#2b2b2b', img: 'assets/items/poolball.png' },
+    coin:    { color: '#f2b632', img: 'assets/items/coin.png' },
+    flyer:   { color: '#ef8fa8', img: 'assets/items/flyer.png' },
+    phone:   { color: '#5aa8e0', img: 'assets/items/phone.png' },
+    headset: { color: '#8a5a44', img: 'assets/items/headset.png' },
+    pillow:  { color: '#f49ab4', img: 'assets/items/pillow.png' },
+    buddy:   { color: '#f28fb0', img: 'assets/items/buddy.png' },
+    grenade: { color: '#9aa88f', img: 'assets/items/grenade.png' },
+    gun:     { color: '#8a5a44', img: 'assets/items/gun.png' },
+    soda:    { color: '#5aa8e0', img: 'assets/items/soda.png' },
+    cake:    { color: '#f2b27a', img: 'assets/items/cake.png' },
+    berry:   { color: '#f26478', img: 'assets/items/berry.png' },
+    candle:  { color: '#f28fb0', img: 'assets/items/candle.png' },
+    gift:    { color: '#f29ab8', img: 'assets/items/gift.png' }
+  };
+  var ITEM_IMGS = {};
+  Object.keys(ITEMS).forEach(function (k) {
+    var el = document.getElementById('it-' + k);
+    ITEM_IMGS[k] = el || new Image();
+    if (!el) ITEM_IMGS[k].src = ITEMS[k].img;
+  });
+
+  // 2x2 / 2x4 障碍矩形展开为格子
+  function rect(x, y, w, h) {
+    var out = [];
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) out.push({ x: x + i, y: y + j });
+    return out;
+  }
+
+  // ===== 关卡配置 =====
+  var LEVELS = [
+    {
+      name: 'LEVEL 1',
+      tip: '每种收集目标 2 个',
+      speed: 215,
+      moverSpeed: 160,
+      bg: 'assets/bg_wood.jpg',
+      items: [ { type: 'book', need: 2 }, { type: 'milk', need: 2 } ],
+      blocks: [],
+      movers: [],
+      spawn: { x: 3, y: 10 },
+      preset: [
+        { x: 15, y: 5,  type: 'book' }, { x: 15, y: 14, type: 'book' },
+        { x: 4,  y: 4,  type: 'milk' }, { x: 16, y: 10, type: 'milk' }
+      ]
+    },
+    {
+      name: 'LEVEL 2',
+      tip: '每种收集目标 2 个，注意固定障碍',
+      speed: 200,
+      moverSpeed: 150,
+      bg: 'assets/bg_pool.jpg',
+      items: [ { type: 'poolball', need: 2 }, { type: 'coin', need: 2 }, { type: 'flyer', need: 2 } ],
+      blocks: rect(5, 5, 2, 2).concat(rect(13, 5, 2, 2)).concat(rect(9, 13, 2, 2)),
+      blockImg: 'assets/block/desktop.png',
+      movers: [],
+      spawn: { x: 3, y: 10 },
+      preset: [
+        { x: 16, y: 3,  type: 'poolball' }, { x: 3,  y: 16, type: 'poolball' },
+        { x: 3,  y: 6,  type: 'coin' },    { x: 16, y: 16, type: 'coin' },
+        { x: 10, y: 3,  type: 'flyer' },   { x: 6,  y: 16, type: 'flyer' }
+      ]
+    },
+    {
+      name: 'LEVEL 3',
+      tip: '每种收集目标 2 个，注意固定障碍和移动障碍',
+      speed: 188,
+      moverSpeed: 140,
+      bg: 'assets/bg_checker.jpg',
+      items: [ { type: 'phone', need: 2 }, { type: 'headset', need: 2 }, { type: 'pillow', need: 2 } ],
+      blocks: rect(4, 4, 2, 2).concat(rect(14, 4, 2, 2)).concat(rect(9, 9, 2, 2)),
+      blockImg: 'assets/block/bed.png',
+      movers: [
+        { axis: 'x', y: 15, x0: 3, x1: 16, cycle: 4 },
+        { axis: 'y', x: 17, y0: 3, y1: 16, cycle: 5 }
+      ],
+      moverImg: 'assets/block/cat.png',
+      spawn: { x: 3, y: 10 },
+      preset: [
+        { x: 18, y: 8,  type: 'phone' },   { x: 2, y: 12, type: 'phone' },
+        { x: 2,  y: 3,  type: 'headset' }, { x: 16, y: 17, type: 'headset' },
+        { x: 10, y: 16, type: 'pillow' },  { x: 6,  y: 10, type: 'pillow' }
+      ]
+    },
+    {
+      name: 'LEVEL 4',
+      tip: '每种收集目标 3 个，注意固定障碍和移动障碍',
+      speed: 170,
+      moverSpeed: 125,
+      bg: 'assets/bg_grass.jpg',
+      items: [
+        { type: 'buddy', need: 3 }, { type: 'grenade', need: 3 },
+        { type: 'gun', need: 3 }, { type: 'soda', need: 3 }
+      ],
+      blocks: rect(4, 4, 2, 2).concat(rect(14, 4, 2, 2))
+        .concat(rect(4, 14, 2, 2)).concat(rect(14, 14, 2, 2)),
+      blockImg: 'assets/block/rock.png',
+      movers: [
+        { axis: 'x', y: 9,  x0: 3, x1: 16, cycle: 4, dir: 1 },
+        { axis: 'x', y: 11, x0: 3, x1: 16, cycle: 4, dir: -1 }
+      ],
+      moverImg: 'assets/block/car.png',
+      spawn: { x: 3, y: 10 },
+      preset: [
+        { x: 18, y: 3,  type: 'buddy' },   { x: 2,  y: 7,  type: 'buddy' },   { x: 18, y: 17, type: 'buddy' },
+        { x: 2,  y: 3,  type: 'grenade' }, { x: 10, y: 2,  type: 'grenade' }, { x: 18, y: 7,  type: 'grenade' },
+        { x: 10, y: 17, type: 'gun' },     { x: 2,  y: 17, type: 'gun' },     { x: 18, y: 12, type: 'gun' },
+        { x: 2,  y: 12, type: 'soda' },    { x: 10, y: 7,  type: 'soda' },    { x: 10, y: 13, type: 'soda' }
+      ]
+    },
+    {
+      name: '？？？',
+      tip: '每种收集目标 2 个',
+      secret: true,
+      speed: 200,
+      moverSpeed: 150,
+      bg: 'assets/bg_pink.jpg',
+      items: [
+        { type: 'cake', need: 2 }, { type: 'berry', need: 2 },
+        { type: 'candle', need: 2 }, { type: 'gift', need: 2 }
+      ],
+      blocks: rect(4, 6, 2, 11).concat(rect(9, 6, 2, 11)).concat(rect(14, 6, 2, 11)),
+      blockImg: 'assets/block/shelf.png',
+      movers: [],
+      spawn: { x: 2, y: 18 },
+      preset: [
+        { x: 2,  y: 3,  type: 'cake' },   { x: 17, y: 16, type: 'cake' },
+        { x: 17, y: 3,  type: 'berry' },  { x: 2,  y: 16, type: 'berry' },
+        { x: 7,  y: 3,  type: 'candle' }, { x: 12, y: 16, type: 'candle' },
+        { x: 12, y: 3,  type: 'gift' },   { x: 7,  y: 16, type: 'gift' }
+      ]
+    },
+    {
+      name: '无限模式',
+      tip: '无收集目标 · 坚持越久越好',
+      endless: true,
+      speed: 182,
+      moverSpeed: 130,
+      bg: 'assets/bg_stripe.jpg',
+      items: [],
+      blocks: [],
+      movers: [],
+      spawn: { x: 3, y: 10 },
+      preset: []
+    }
+  ];
+
+  // ===== 像素点阵：数字 / 符号（3×5） =====
+  var FONT = {
+    '0': ['111','101','101','101','111'],
+    '1': ['010','110','010','010','111'],
+    '2': ['111','001','111','100','111'],
+    '3': ['111','001','111','001','111'],
+    '4': ['101','101','111','001','001'],
+    '5': ['111','100','111','001','111'],
+    '6': ['111','100','111','101','111'],
+    '7': ['111','001','010','010','010'],
+    '8': ['111','101','111','101','111'],
+    '9': ['111','101','111','001','111'],
+    '/': ['100','010','010','010','001'],
+    '+': ['000','010','111','010','000'],
+    '(': ['010','100','100','100','010'],
+    ')': ['010','001','001','001','010'],
+    '×': ['101','010','010','010','101'],
+    '.': ['000','000','000','000','010'],
+    ' ': ['000','000','000','000','000']
+  };
+  function pixelText(text, color, small) {
+    var wrap = document.createElement('span');
+    wrap.className = 'px-text' + (small ? ' small' : '');
+    if (color) wrap.style.color = color;
+    String(text).split('').forEach(function (ch) {
+      var rows = FONT[ch] || FONT[' '];
+      var g = document.createElement('span');
+      g.className = 'px-char';
+      rows.forEach(function (row) {
+        row.split('').forEach(function (b) {
+          var i = document.createElement('i');
+          if (b === '1') i.className = 'on';
+          g.appendChild(i);
+        });
+      });
+      wrap.appendChild(g);
+    });
+    return wrap;
+  }
+
+  // 像素爱心 7×6
+  var HEART_ART = ['.##.##.','#######','#######','.#####.','..###..','...#...'];
+  function heartSVG(filled) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 7 6');
+    svg.setAttribute('class', 'px-heart');
+    HEART_ART.forEach(function (row, r) {
+      row.split('').forEach(function (b, c) {
+        if (b !== '#') return;
+        var rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', c); rect.setAttribute('y', r);
+        rect.setAttribute('width', 1); rect.setAttribute('height', 1);
+        rect.setAttribute('fill', filled ? '#e04a3a' : '#c9cadd');
+        svg.appendChild(rect);
+      });
+    });
+    return svg;
+  }
+
+  // 统一三角箭头
+  var TRIANGLES = {
+    up:    '5,1 9,8 1,8',
+    down:  '5,9 1,2 9,2',
+    left:  '1,5 8,1 8,9',
+    right: '9,5 2,1 2,9'
+  };
+  function arrowSVG(dir) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 10 10');
+    var poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    poly.setAttribute('points', TRIANGLES[dir]);
+    poly.setAttribute('fill', 'currentColor');
+    svg.appendChild(poly);
+    return svg;
+  }
+
+  // ===== 背景图预加载（复用隐藏 <img>，随页面打包） =====
+  var BG_IMGS = {};
+  LEVELS.forEach(function (lv) {
+    if (lv.bg) {
+      var key = lv.bg.split('/').pop().replace(/\.jpg$/, '');
+      var el = document.getElementById('bg-' + key);
+      BG_IMGS[lv.bg] = el || new Image();
+      if (!el) BG_IMGS[lv.bg].src = lv.bg;
+    }
+  });
+
+  // ===== 障碍素材预加载（复用隐藏 <img>，随页面打包） =====
+  var BLOCK_IMGS = {};
+  ['desktop', 'bed', 'cat', 'car', 'rock', 'shelf'].forEach(function (key) {
+    var src = 'assets/block/' + key + '.png';
+    var el = document.getElementById('bl-' + key);
+    BLOCK_IMGS[src] = el || new Image();
+    if (!el) BLOCK_IMGS[src].src = src;
+  });
+
+  // ===== 存档：按关记录星级 =====
+  var STAR_KEY = 'sg_stars';
+  function getStars() {
+    try { return JSON.parse(localStorage.getItem(STAR_KEY) || '{}'); }
+    catch (e) { return {}; }
+  }
+  function saveStars(map) { localStorage.setItem(STAR_KEY, JSON.stringify(map)); }
+  function starsOf(i) { return getStars()[i] || 0; }
+  function totalStars() {
+    var m = getStars();
+    return Object.keys(m).reduce(function (s, k) { return s + m[k]; }, 0);
+  }
+  // 普通关：上一关通关过（有星）即解锁；隐藏关：累计满 10 星；无限模式：前五关全部通关后解锁
+  function isUnlocked(i) {
+    if (i === 0) return true;
+    var lv = LEVELS[i];
+    if (lv.endless) {
+      for (var k = 0; k < LEVELS.length - 1; k++) { if (starsOf(k) <= 0) return false; }
+      return true;
+    }
+    if (lv.secret) return totalStars() >= 10;
+    return starsOf(i - 1) > 0;
+  }
+
+  // ===== 音频占位（素材后补，文件缺失时静默不报错） =====
+  // ===== 音频：隐藏 <audio> 元素已在 HTML 中显式引用，保证随页面打包 =====
+  var AUDIO_EL = {
+    bgmNormal: document.getElementById('au-bgm-normal'),
+    bgmSecret: document.getElementById('au-bgm-secret'),
+    sfxEat: document.getElementById('au-sfx-eat'),
+    sfxHit: document.getElementById('au-sfx-hit')
+  };
+  var bgm = null;
+  // ===== 音乐开关（喇叭按钮，全局页面共用） =====
+  var MUSIC_KEY = 'sg_music';
+  var musicOn = localStorage.getItem(MUSIC_KEY) !== '0';
+  var ICON_ON = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<polygon points="4,9 9,9 14,4 14,20 9,15 4,15" fill="currentColor"/>' +
+    '<path d="M17 9.2a4.2 4.2 0 0 1 0 5.6" stroke="currentColor" stroke-width="2" fill="none"/>' +
+    '<path d="M19.6 6.6a7.6 7.6 0 0 1 0 10.8" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+  var ICON_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<polygon points="4,9 9,9 14,4 14,20 9,15 4,15" fill="currentColor"/>' +
+    '<path d="M17 9l5 6M22 9l-5 6" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+  function refreshMusicBtns() {
+    var btns = document.querySelectorAll('.music-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].innerHTML = musicOn ? ICON_ON : ICON_OFF;
+      btns[i].setAttribute('aria-pressed', musicOn ? 'true' : 'false');
+      btns[i].setAttribute('aria-label', musicOn ? '音乐播放中，点击暂停' : '音乐已暂停，点击播放');
+    }
+  }
+  function toggleMusic() {
+    musicOn = !musicOn;
+    localStorage.setItem(MUSIC_KEY, musicOn ? '1' : '0');
+    refreshMusicBtns();
+    if (!musicOn) {
+      if (bgm) { try { bgm.pause(); } catch (e) {} }
+    } else if (bgm) {
+      try { var m = bgm.play(); if (m && m.catch) m.catch(function () {}); } catch (e) {}
+    }
+  }
+  // 进入游戏即循环播放；只有音轨切换（进隐藏关 / 回普通关）才换曲，不重复从头播
+  function playBGM(secret) {
+    var el = secret ? AUDIO_EL.bgmSecret : AUDIO_EL.bgmNormal;
+    if (!el) return;
+    if (bgm !== el) {
+      if (bgm) { try { bgm.pause(); bgm.currentTime = 0; } catch (e) {} }
+      bgm = el;
+      bgm.loop = true;
+      bgm.volume = 0.45;
+      try { bgm.currentTime = 0; } catch (e) {}
+    }
+    if (!musicOn) return; // 用户手动关了音乐
+    try {
+      var p = bgm.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+  function stopBGM() {
+    if (bgm) { try { bgm.pause(); bgm.currentTime = 0; } catch (e) {} bgm = null; }
+  }
+  function playSfx(key) {
+    var el = AUDIO_EL[key];
+    if (!el) return;
+    try {
+      var a = el.cloneNode(false); // 复制 src，支持快速连续叠加播放
+      a.volume = 0.7;
+      var p = a.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+
+  // ===== 素材自愈：漏加载的图片自动重试（网络抖动 / 302 跳转丢包时兜底） =====
+  var IMG_RETRY = {}, IMG_RETRY_MAX = 6;
+  function imgReady(el) { return el && el.complete && el.naturalWidth > 0; }
+  function healImages() {
+    var imgs = document.querySelectorAll('img[src]');
+    var pending = 0;
+    for (var i = 0; i < imgs.length; i++) {
+      var el = imgs[i];
+      if (!el.getAttribute('src')) continue;
+      if (imgReady(el)) continue;
+      var key = el.id || el.getAttribute('src');
+      var n = (IMG_RETRY[key] || 0) + 1;
+      if (n > IMG_RETRY_MAX) continue;
+      IMG_RETRY[key] = n;
+      pending++;
+      (function (node, times) {
+        setTimeout(function () {
+          var base = (node.getAttribute('src') || '').split('?')[0];
+          node.src = base + '?r=' + times; // 破缓存重试
+        }, 350 * times);
+      })(el, n);
+    }
+    return pending;
+  }
+  // 页面加载后先跑几轮；有关卡进行中时继续巡检，最多 20 秒
+  function startImageHealer() {
+    var rounds = 0;
+    healImages();
+    var timer = setInterval(function () {
+      rounds++;
+      var pending = healImages();
+      if ((pending === 0 && rounds > 2) || rounds > 40) clearInterval(timer);
+    }, 500);
+  }
+
+  // ===== DOM =====
+  var appTitle = document.getElementById('app-title');
+  var loginView = document.getElementById('login-view');
+  var menuView = document.getElementById('menu-view');
+  var gameView = document.getElementById('game-view');
+
+  // 收集物中文名
+  var ITEM_CN = {
+    book: '书本', milk: '牛奶', poolball: '台球', coin: '硬币', flyer: '传单',
+    phone: '手机', headset: '耳机', pillow: '抱枕', buddy: '队友', grenade: '弹药',
+    gun: '枪支', soda: '药剂', cake: '蛋糕', berry: '草莓', candle: '蜡烛', gift: '礼物'
+  };
+  var levelNameEl = document.getElementById('level-name');
+  var livesEl = document.getElementById('lives');
+  var targetsEl = document.getElementById('targets');
+  var overlay = document.getElementById('overlay');
+  var overlayTitle = document.getElementById('overlay-title');
+  var overlayTip = document.getElementById('overlay-tip');
+  var overlayButtons = document.getElementById('overlay-buttons');
+
+  // ===== 游戏状态 =====
+  var levelIdx = 0;
+  var cfg = null;
+  var snake = [], dir = DIRS.right, nextDir = DIRS.right;
+  var blocks = {}, movers = [], foods = [], collected = {};
+  var lives = 3, deathCount = 0, state = 'ready'; // ready | playing | clear | dead
+  var acc = 0, moverAcc = 0, lastTime = null;
+
+  // ===== 菜单 =====
+  function renderMenu() {
+    var total = totalStars();
+    document.getElementById('star-total').innerHTML = '累计星星 <b>★' + total + '</b> / 10';
+    var list = document.getElementById('level-list');
+    list.innerHTML = '';
+    LEVELS.forEach(function (lv, i) {
+      var locked = !isUnlocked(i);
+      var st = starsOf(i);
+      var card = document.createElement('div');
+      card.className = 'level-card' + (locked ? ' locked' : '');
+      var needText = lv.endless
+        ? '无目标 · 随机收集物'
+        : lv.secret
+          ? lv.items.map(function (it) { return '？？？×' + it.need; }).join(' · ')
+          : lv.items.map(function (it) { return (ITEM_CN[it.type] || it.type) + '×' + it.need; }).join(' · ');
+      var starHtml = '';
+      for (var s = 1; s <= 3; s++) starHtml += '<span class="' + (s <= st ? '' : 'off') + '">★</span>';
+      var badgeText = locked ? (lv.secret ? '★不足' : '未解锁') : '可进入';
+      card.innerHTML =
+        '<div class="info">' +
+          '<div class="name">' + (lv.secret ? '？？？' : lv.name) + '</div>' +
+          '<div class="desc">' + needText + '</div>' +
+        '</div>' +
+        '<div class="right">' +
+          '<div class="stars">' + starHtml + '</div>' +
+          '<div class="badge' + (locked ? '' : ' open') + '">' + badgeText + '</div>' +
+        '</div>';
+      if (!locked) card.addEventListener('click', function () { startLevel(i); });
+      list.appendChild(card);
+    });
+  }
+
+  function hideAllViews() {
+    loginView.style.display = 'none';
+    menuView.style.display = 'none';
+    gameView.classList.remove('active');
+  }
+
+  function showMenu() {
+    playBGM(false);
+    hideAllViews();
+    appTitle.style.display = 'block';
+    menuView.style.display = 'block';
+    renderMenu();
+  }
+
+
+  // ===== 关卡初始化 =====
+  function startLevel(i) {
+    levelIdx = i;
+    cfg = LEVELS[i];
+    blocks = {};
+    cfg.blocks.forEach(function (b) { blocks[b.x + ',' + b.y] = true; });
+    movers = cfg.movers.map(function (m) {
+      return {
+        axis: m.axis,
+        x: m.axis === 'x' ? m.x0 : m.x, y: m.axis === 'y' ? m.y0 : m.y,
+        sx: m.x, sy: m.y,
+        x0: m.x0, x1: m.x1, y0: m.y0, y1: m.y1,
+        dir: m.dir || 1, cycle: m.cycle, tick: 0
+      };
+    });
+    collected = {};
+    cfg.items.forEach(function (it) { collected[it.type] = 0; });
+    foods = cfg.preset.map(function (p) { return { x: p.x, y: p.y, type: p.type }; });
+    lives = 3;
+    deathCount = 0;
+    snake = []; // 新关卡从初始长度开始；关内重生才保留死前长度
+    resetSnake();
+    if (cfg.endless) { for (var n = 0; n < 6; n++) spawnFood(); }
+    state = 'ready';
+    acc = 0; moverAcc = 0; lastTime = null;
+
+    menuView.style.display = 'none';
+    gameView.classList.add('active');
+    levelNameEl.textContent = cfg.name;
+    document.getElementById('pause-btn').style.display = cfg.endless ? '' : 'none';
+    playBGM(cfg.secret); // 进入关卡即换/续播对应 BGM
+    healImages(); // 进入关卡前再补一轮漏加载的素材
+    updateHud();
+    showOverlay('准备开始', cfg.tip, [
+      { text: 'PLAY', primary: true, onClick: beginPlay }
+    ]);
+  }
+
+  // ===== 食物刷新：吃完后在随机空位补一个，可重复收集 =====
+  function randomFreeCell() {
+    var occupied = {};
+    snake.forEach(function (s) { occupied[s.x + ',' + s.y] = true; });
+    foods.forEach(function (f) { occupied[f.x + ',' + f.y] = true; });
+    Object.keys(blocks).forEach(function (k) { occupied[k] = true; });
+    movers.forEach(function (m) {
+      moverCells(m).forEach(function (c) { occupied[c.x + ',' + c.y] = true; });
+    });
+    var free = [];
+    for (var y = 0; y < GRID; y++) {
+      for (var x = 0; x < GRID; x++) {
+        if (!occupied[x + ',' + y]) free.push({ x: x, y: y });
+      }
+    }
+    if (!free.length) return null;
+    return free[Math.floor(Math.random() * free.length)];
+  }
+
+  function pickFoodType() {
+    if (cfg.endless) {
+      var all = Object.keys(ITEMS);
+      return all[Math.floor(Math.random() * all.length)];
+    }
+    var pending = cfg.items.filter(function (it) { return collected[it.type] < it.need; });
+    var pool = pending.length ? pending : cfg.items;
+    return pool[Math.floor(Math.random() * pool.length)].type;
+  }
+
+  function spawnFood() {
+    var cell = randomFreeCell();
+    if (!cell) return;
+    foods.push({ x: cell.x, y: cell.y, type: pickFoodType() });
+  }
+
+  function resetSnake() {
+    var s = cfg.spawn;
+    var old = snake.slice();
+    var keep = Math.max(1, old.length); // 新关初始 1 节；关内重生保留死前长度
+    snake = [];
+    for (var k = 0; k < keep; k++) {
+      var seg;
+      if (k === 0) seg = { x: s.x, y: s.y };
+      else if (s.x - k >= 0) seg = { x: s.x - k, y: s.y };
+      else seg = { x: 0, y: s.y - (k - s.x) }; // 左侧空间不足时向上折返
+      if (seg.x < 0 || seg.y < 0 || seg.x >= GRID || seg.y >= GRID || hitBlock(seg.x, seg.y)) break;
+      seg.item = old[k] && old[k].item ? old[k].item : null; // 保留各节携带的物品
+      snake.push(seg);
+    }
+    if (!snake.length) snake.push({ x: s.x, y: s.y, item: null });
+    dir = DIRS.right; nextDir = DIRS.right;
+  }
+
+  function resetMovers() {
+    movers.forEach(function (m) {
+      m.x = m.axis === 'x' ? m.x0 : m.sx;
+      m.y = m.axis === 'y' ? m.y0 : m.sy;
+      m.tick = 0;
+    });
+  }
+
+  function beginPlay() {
+    state = 'playing';
+    hideOverlay();
+    playBGM(cfg.secret);
+  }
+
+  function resumePlay() {
+    state = 'playing';
+    hideOverlay();
+    if (musicOn && bgm) { try { bgm.play().catch(function () {}); } catch (e) {} }
+  }
+  function togglePause() {
+    if (state === 'playing') {
+      state = 'paused';
+      if (bgm) { try { bgm.pause(); } catch (e) {} }
+      showOverlay('已暂停', '按 P 或点「继续」回到游戏', [
+        { text: '继续', primary: true, onClick: resumePlay },
+        { text: '重试本关', onClick: retryLevel },
+        { text: 'BACK', onClick: showMenu }
+      ]);
+    } else if (state === 'paused') {
+      resumePlay();
+    }
+  }
+
+  // ===== HUD =====
+  function updateHud() {
+    livesEl.innerHTML = '';
+    var lab = document.createElement('span');
+    lab.className = 'px-label';
+    lab.textContent = '生命';
+    livesEl.appendChild(lab);
+    for (var h = 0; h < 3; h++) livesEl.appendChild(heartSVG(h < lives));
+
+    targetsEl.innerHTML = '';
+    cfg.items.forEach(function (it) {
+      var done = collected[it.type] >= it.need;
+      var extra = Math.max(0, collected[it.type] - it.need);
+      var text = collected[it.type] + '/' + it.need + (extra > 0 ? '(+' + extra + ')' : '');
+      var el = document.createElement('div');
+      el.className = 'target' + (done ? ' done' : '');
+      var im = ITEM_IMGS[it.type];
+      var dot;
+      if (im && im.src) {
+        dot = document.createElement('img');
+        dot.src = im.src;
+      } else {
+        dot = document.createElement('span');
+        dot.style.background = ITEMS[it.type].color;
+      }
+      dot.className = 'dot';
+      el.appendChild(dot);
+      el.appendChild(pixelText(text, done ? '#3fae5a' : 'var(--text)', true));
+      targetsEl.appendChild(el);
+    });
+  }
+
+  // ===== 覆盖层 =====
+  function showOverlay(title, tip, buttons) {
+    overlayTitle.textContent = title;
+    overlayTip.innerHTML = tip;
+    overlayButtons.innerHTML = '';
+    buttons.forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.className = b.primary ? 'primary' : 'ghost';
+      btn.textContent = b.text;
+      btn.addEventListener('click', b.onClick);
+      overlayButtons.appendChild(btn);
+    });
+    overlay.classList.remove('hidden');
+  }
+  function hideOverlay() { overlay.classList.add('hidden'); }
+
+  // ===== 碰撞判定 =====
+  function hitBlock(x, y) { return !!blocks[x + ',' + y]; }
+  // 移动障碍为 1×2 长条：水平占两格宽，垂直占两格高
+  function moverCells(m) {
+    if (m.axis === 'x') return [ { x: m.x, y: m.y }, { x: m.x + 1, y: m.y } ];
+    return [ { x: m.x, y: m.y }, { x: m.x, y: m.y + 1 } ];
+  }
+  function hitMover(x, y) {
+    return movers.some(function (m) {
+      return moverCells(m).some(function (c) { return c.x === x && c.y === y; });
+    });
+  }
+
+  // ===== 单步逻辑 =====
+  function step() {
+    dir = nextDir;
+    var head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+    // 撞墙 / 撞自身 / 撞固定障碍 / 撞移动障碍
+    if (head.x < 0 || head.y < 0 || head.x >= GRID || head.y >= GRID) return loseLife();
+    if (hitBlock(head.x, head.y)) return loseLife();
+    if (hitMover(head.x, head.y)) return loseLife();
+    for (var i = 0; i < snake.length - 1; i++) {
+      if (snake[i].x === head.x && snake[i].y === head.y) return loseLife();
+    }
+
+    // 队员跟随模型：先存旧位置快照，队员依次跟到前驱位置；不吃不缩，吃到才在尾端增员，物品节全程保留
+    var fi = foods.findIndex(function (f) { return f.x === head.x && f.y === head.y; });
+    var eatType = null;
+    if (fi >= 0) {
+      eatType = foods[fi].type;
+      foods.splice(fi, 1);
+      collected[eatType]++;
+      playSfx('sfxEat');
+      updateHud();
+      spawnFood();
+    }
+
+    var old = snake.map(function (o) { return { x: o.x, y: o.y, item: o.item }; });
+    snake[0] = { x: head.x, y: head.y, item: null };
+    for (var i = 1; i < snake.length; i++) {
+      snake[i].x = old[i - 1].x;
+      snake[i].y = old[i - 1].y;
+    }
+    if (eatType) {
+      var last = snake[snake.length - 1];
+      snake.push({ x: last.x, y: last.y, item: eatType });
+      if (isLevelClear()) return levelClear();
+    }
+
+  }
+
+  // 移动障碍独立推进（与蛇的步频解耦）
+  function stepMovers() {
+    movers.forEach(function (m) {
+      m.tick++;
+      if (m.tick < m.cycle) return;
+      m.tick = 0;
+      if (m.axis === 'x') {
+        m.x += m.dir;
+        if (m.x <= m.x0 || m.x >= m.x1) { m.dir *= -1; m.x = Math.max(m.x0, Math.min(m.x1, m.x)); }
+      } else {
+        m.y += m.dir;
+        if (m.y <= m.y0 || m.y >= m.y1) { m.dir *= -1; m.y = Math.max(m.y0, Math.min(m.y1, m.y)); }
+      }
+    });
+    // 障碍压到蛇身（蛇步比障碍慢时，需要在障碍侧补一次碰撞判定）
+    for (var i = 0; i < snake.length; i++) {
+      if (hitMover(snake[i].x, snake[i].y)) { loseLife(); return; }
+    }
+  }
+
+  function isLevelClear() {
+    if (cfg.endless) return false;
+    return cfg.items.every(function (it) { return collected[it.type] >= it.need; });
+  }
+
+  function loseLife() {
+    lives--;
+    deathCount++;
+    playSfx('sfxHit');
+    updateHud();
+    if (lives <= 0) {
+      state = 'dead';
+      showOverlay('生命耗尽', '本关挑战失败，可重试本关', [
+        { text: '重试本关', primary: true, onClick: retryLevel },
+        { text: 'BACK', onClick: showMenu }
+      ]);
+    } else {
+      resetSnake();
+      resetMovers();
+    }
+  }
+
+  function retryLevel() { startLevel(levelIdx); }
+
+  function levelClear() {
+    state = 'clear';
+    var st = deathCount === 0 ? 3 : deathCount === 1 ? 2 : 1;
+    var map = getStars();
+    map[levelIdx] = Math.max(map[levelIdx] || 0, st);
+    saveStars(map);
+    if (levelIdx === LEVELS.length - 2) {
+      // 隐藏关通关：换成生日祝福
+      showOverlay('祝小锁12.07生日快乐！', '获得 ★' + st + ' 星 · 所有关卡已通关', [
+        { text: 'BACK', primary: true, onClick: showMenu }
+      ]);
+      return;
+    }
+    var nextIdx = levelIdx + 1;
+    if (nextIdx < LEVELS.length && isUnlocked(nextIdx)) {
+      showOverlay('关卡完成！', '获得 ★' + st + ' 星 · 目标已集齐', [
+        { text: 'NEXT', primary: true, onClick: function () { startLevel(nextIdx); } },
+        { text: 'BACK', onClick: showMenu }
+      ]);
+    } else {
+      showOverlay('关卡完成！', '获得 ★' + st + ' 星 · 目标已集齐', [
+        { text: 'BACK', primary: true, onClick: showMenu }
+      ]);
+    }
+  }
+
+  // ===== 输入 =====
+  var KEY_MAP = {
+    ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right'
+  };
+  function setDir(name) {
+    if (state !== 'playing') return;
+    var nd = DIRS[name];
+    if (nd.x === -dir.x && nd.y === -dir.y) return;
+    nextDir = nd;
+  }
+  window.addEventListener('keydown', function (e) {
+    var key = KEY_MAP[e.code];
+    if (key && state === 'playing') {
+      e.preventDefault();
+      setDir(key);
+      return;
+    }
+    if (e.code === 'KeyP') { togglePause(); return; }
+    if (e.code === 'Space') {
+      if (state === 'ready') { e.preventDefault(); beginPlay(); }
+      else if (state === 'dead') { e.preventDefault(); retryLevel(); }
+    }
+  });
+  document.querySelectorAll('#dpad button').forEach(function (btn) {
+    btn.appendChild(arrowSVG(btn.dataset.dir));
+    btn.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      setDir(btn.dataset.dir);
+    });
+  });
+  document.getElementById('menu-btn').addEventListener('click', showMenu);
+  document.getElementById('login-btn').addEventListener('click', function () {
+    playBGM(false); // 进游戏即起 BGM
+    showMenu();
+  });
+  document.getElementById('pause-btn').addEventListener('click', togglePause);
+
+  // ===== 渲染 =====
+  function drawBoard() {
+    var img = cfg && cfg.bg ? BG_IMGS[cfg.bg] : null;
+    if (img && img.complete && img.naturalWidth > 0) {
+      // cover 方式铺满 480×480 棋盘，居中裁剪
+      var s = Math.max(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight);
+      var dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+      ctx.drawImage(img, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      // 超级减淡地图色彩，突出目标图案
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else {
+      for (var y = 0; y < GRID; y++) {
+        for (var x = 0; x < GRID; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#f2f3f7' : '#e7e8ef';
+          ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        }
+      }
+    }
+  }
+
+  function blockImg() { return cfg.blockImg ? BLOCK_IMGS[cfg.blockImg] : null; }
+  function moverImg() { return cfg.moverImg ? BLOCK_IMGS[cfg.moverImg] : null; }
+
+  function drawBlocks() {
+    var keys = Object.keys(blocks);
+    var seen = {};
+    keys.forEach(function (k) {
+      if (seen[k]) return;
+      var stack = [k], group = [];
+      seen[k] = true;
+      while (stack.length) {
+        var cur = stack.pop();
+        group.push(cur);
+        var p = cur.split(','), x = +p[0], y = +p[1];
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+          var nk = (x + d[0]) + ',' + (y + d[1]);
+          if (blocks[nk] && !seen[nk]) { seen[nk] = true; stack.push(nk); }
+        });
+      }
+      var xs = group.map(function (c) { return +c.split(',')[0]; });
+      var ys = group.map(function (c) { return +c.split(',')[1]; });
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+      var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      var px = x0 * CELL, py = y0 * CELL;
+      var pw = (x1 - x0 + 1) * CELL, ph = (y1 - y0 + 1) * CELL;
+      var im = blockImg();
+      if (im && im.complete && im.naturalWidth > 0) {
+        ctx.drawImage(im, px, py, pw, ph);
+      } else {
+        group.forEach(function (c) {
+          var q = c.split(','), qx = +q[0] * CELL, qy = +q[1] * CELL;
+          ctx.fillStyle = '#4a4b5e';
+          ctx.fillRect(qx + 1, qy + 1, CELL - 2, CELL - 2);
+          ctx.fillStyle = '#33343f';
+          ctx.fillRect(qx + 1, qy + CELL - 6, CELL - 2, 5);
+          ctx.fillRect(qx + CELL - 6, qy + 1, 5, CELL - 2);
+        });
+      }
+    });
+  }
+
+  function drawMover(m) {
+    var cs = moverCells(m);
+    var xs = cs.map(function (c) { return c.x; });
+    var ys = cs.map(function (c) { return c.y; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    var px = x0 * CELL, py = y0 * CELL;
+    var pw = (x1 - x0 + 1) * CELL, ph = (y1 - y0 + 1) * CELL;
+    var im = moverImg();
+    if (im && im.complete && im.naturalWidth > 0) {
+      ctx.drawImage(im, px, py, pw, ph);
+    } else {
+      cs.forEach(function (c) {
+        var qx = c.x * CELL, qy = c.y * CELL;
+        ctx.fillStyle = '#f28c2e';
+        ctx.fillRect(qx + 2, qy + 2, CELL - 4, CELL - 4);
+        ctx.fillStyle = '#c96a1a';
+        ctx.fillRect(qx + 2, qy + CELL - 7, CELL - 4, 5);
+      });
+    }
+  }
+
+  function drawItemAt(type, x, y, size) {
+    size = size || CELL;
+    var ox = x * CELL + (CELL - size) / 2, oy = y * CELL + (CELL - size) / 2;
+    var im = ITEM_IMGS[type];
+    if (im && im.complete && im.naturalWidth > 0) {
+      ctx.drawImage(im, ox, oy, size, size);
+    } else {
+      ctx.fillStyle = ITEMS[type].color;
+      ctx.fillRect(ox + 3, oy + 3, size - 6, size - 6);
+    }
+  }
+
+  function drawFood(f) { drawItemAt(f.type, f.x, f.y); }
+
+  function drawSnake() {
+    var key = dir === DIRS.up ? 'up' : dir === DIRS.down ? 'down'
+            : dir === DIRS.left ? 'left' : 'right';
+    var img = heroImg(key);
+    var alphas = [1, 0.5, 0.25]; // 蛇头 100%，其后两节 50% / 25% 拖影
+    for (var i = snake.length - 1; i >= 0; i--) {
+      var seg = snake[i];
+      var px = seg.x * CELL, py = seg.y * CELL;
+      if (i <= 2 && !seg.item) {
+        // 蛇头及前两节拖影：64×64 居中于 32 格
+        var alpha = alphas[i];
+        var hx = px - HEAD_OFF, hy = py - HEAD_OFF;
+        ctx.globalAlpha = alpha;
+        if (img && img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, hx, hy, HEAD, HEAD);
+        } else {
+          ctx.fillStyle = '#f2a9c4';
+          ctx.fillRect(px + 2, py + 2, CELL - 4, CELL - 4);
+          ctx.fillStyle = '#c4567f';
+          ctx.fillRect(px + 2, py + CELL - 7, CELL - 4, 5);
+        }
+        ctx.globalAlpha = 1;
+      } else if (seg.item) {
+        drawItemAt(seg.item, seg.x, seg.y, BODY_ITEM); // 蛇身节显示吃下的物品
+      }
+    }
+  }
+
+  function draw() {
+    drawBoard();
+    drawBlocks();
+    movers.forEach(drawMover);
+    foods.forEach(drawFood);
+    drawSnake();
+  }
+
+  // ===== 主循环 =====
+  function loop(t) {
+    requestAnimationFrame(loop);
+    if (state === 'playing') {
+      if (lastTime === null) lastTime = t;
+      acc += t - lastTime;
+      moverAcc += t - lastTime;
+      lastTime = t;
+      while (moverAcc >= cfg.moverSpeed && state === 'playing') {
+        moverAcc -= cfg.moverSpeed;
+        stepMovers();
+      }
+      while (acc >= cfg.speed && state === 'playing') {
+        acc -= cfg.speed;
+        step();
+      }
+    } else {
+      lastTime = t;
+    }
+    draw();
+  }
+
+  // 异步加载像素中文字体，不阻塞首屏
+  (function loadPixelFont() {
+    var fl = document.createElement('link');
+    fl.rel = 'stylesheet';
+    fl.href = 'https://cdn.jsdelivr.net/npm/@vp-tw/cjk-web-fonts-fusion-pixel-font@0.0.1/dist/12px/monospaced/index.css';
+    // 异步加载：media=print 不阻塞首屏渲染，加载完成后再切到全部媒体
+    fl.media = 'print';
+    fl.onload = function () { fl.media = 'all'; };
+    fl.onerror = function () { if (fl.parentNode) fl.parentNode.removeChild(fl); };
+    document.head.appendChild(fl);
+  })();
+
+  document.querySelectorAll('.music-btn').forEach(function (btn) {
+    btn.addEventListener('click', toggleMusic);
+  });
+  refreshMusicBtns();
+  startImageHealer();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
+<!-- （注：内容由AI生成） -->
